@@ -101,6 +101,15 @@ export default {
     const claim = await env.DB.prepare("INSERT OR IGNORE INTO processed_updates(update_id) VALUES (?)")
       .bind(update.update_id).run();
     if (claim.meta?.changes === 0) return json({ ok: true, duplicate: true });
+    if (update.update_id % 100 === 0) {
+      try {
+        await env.DB.prepare("DELETE FROM processed_updates WHERE processed_at < datetime('now','-7 days')").run();
+        await env.DB.prepare("DELETE FROM moderation_logs WHERE created_at < datetime('now','-30 days')").run();
+        await env.DB.prepare("DELETE FROM user_activity WHERE updated_at < datetime('now','-1 day')").run();
+      } catch (cleanupError) {
+        console.error(JSON.stringify({ event: "retention_cleanup_failed" }));
+      }
+    }
     try {
       await routeUpdate(update, env);
       return json({ ok: true });
