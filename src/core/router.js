@@ -56,7 +56,8 @@ export async function routeUpdate(update,env){
  const first=raw.split(/\s+/,1)[0];
  const command=first.split("@",1)[0].toLowerCase();
  const args=raw.split(/\s+/).slice(1);
- if(command==="/securitylog"){await showSecurityLog(message,env);return;}\n if(["/protection","/antilink","/antispam","/antirepeat"].includes(command)){
+ if(command==="/securitylog"){await showSecurityLog(message,env);return;}
+ if(["/protection","/antilink","/antispam","/antirepeat"].includes(command)){
   await handleSecurityCommand(message,env,command,args);
   return;
  }
