@@ -1,0 +1,23 @@
+export async function telegramCall(env, method, payload) {
+  if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
+
+  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) {
+    throw new Error(`Telegram API request failed: ${method}`);
+  }
+  return result.result;
+}
+
+export async function sendMessage(env, chatId, text) {
+  return telegramCall(env, "sendMessage", {
+    chat_id: chatId,
+    text,
+    disable_web_page_preview: true
+  });
+}
