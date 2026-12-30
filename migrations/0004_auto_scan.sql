@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS auto_scan_events (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_auto_scan_window ON auto_scan_events(chat_id,user_id,kind,created_at);
