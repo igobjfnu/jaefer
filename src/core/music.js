@@ -122,9 +122,12 @@ async function searchYouTubeTitles(query, apiKey) {
   }
   const data = await response.json();
   return (data?.items || [])
-    .map(item => clean(item?.snippet?.title || "", 180))
-    .filter(Boolean)
-    .slice(0, 3);
+    .map(item => ({
+      title: clean(item?.snippet?.title || "", 180),
+      videoId: clean(item?.id?.videoId || "", 40)
+    }))
+    .filter(item => item.title && /^[A-Za-z0-9_-]{11}$/.test(item.videoId))
+    .slice(0, 5);
 }
 
 async function findLicensedAudio(query) {
@@ -214,7 +217,7 @@ export async function handleMusicCommand(message, env) {
     let track = await findLicensedAudio(query);
     if (!track) {
       for (const candidate of youtubeTitles) {
-        track = await findLicensedAudio(candidate);
+        track = await findLicensedAudio(candidate.title);
         if (track) break;
       }
     }
@@ -231,8 +234,17 @@ export async function handleMusicCommand(message, env) {
       }
       return true;
     }
-    await sendMessage(env, chatId,
-      "ما حصلت نسخة صوتية متاحة قانونياً بهذا الاسم من مصادر الإنترنت اللي أگدر أستخدمها. جرّب اسم الفنان ويا اسم الأغنية.");
+    const firstVideo = youtubeTitles[0];
+    if (firstVideo?.videoId) {
+      await sendMessage(env, chatId,
+        "🎵 ما حصلت ملفاً صوتياً مستقلاً متاحاً للإرسال، لكن لقيت نتيجة YouTube الأقرب لطلبك:\n" +
+        "🎧 " + firstVideo.title + "\n" +
+        "▶️ https://www.youtube.com/watch?v=" + firstVideo.videoId);
+    } else {
+      const searchUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+      await sendMessage(env, chatId,
+        "🎵 ما حصلت ملفاً صوتياً متاحاً للإرسال حالياً. هذا بحث YouTube عن الاسم:\n" + searchUrl);
+    }
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
