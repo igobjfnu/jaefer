@@ -101,5 +101,6 @@ export async function routeUpdate(update,env){
  }
  if(command==="/help"){await showPage(env,message.chat.id,null,"help");return;}
  if(command==="/security"){await showPage(env,message.chat.id,null,"security");return;}
+ await autoScanMessage(message,env);
  await moderateMessage(message,env);
 }
