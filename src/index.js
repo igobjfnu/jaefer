@@ -44,7 +44,7 @@ async function setWebhook(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
@@ -110,17 +110,18 @@ export default {
         console.error(JSON.stringify({ event: "retention_cleanup_failed" }));
       }
     }
-    try {
-      await routeUpdate(update, env);
-      return json({ ok: true });
-    } catch (error) {
-      await env.DB.prepare("DELETE FROM processed_updates WHERE update_id=?").bind(update.update_id).run();
-      console.error(JSON.stringify({
-        event: "update_failed",
-        update_id: update.update_id,
-        error: error instanceof Error ? error.message : "unknown_error"
-      }));
-      return json({ ok: false, error: "processing_failed" }, 500);
-    }
+    ctx.waitUntil((async () => {
+      try {
+        await routeUpdate(update, env);
+      } catch (error) {
+        await env.DB.prepare("DELETE FROM processed_updates WHERE update_id=?").bind(update.update_id).run();
+        console.error(JSON.stringify({
+          event: "update_failed",
+          update_id: update.update_id,
+          error: error instanceof Error ? error.message : "unknown_error"
+        }));
+      }
+    })());
+    return json({ ok: true });
   }
 };
