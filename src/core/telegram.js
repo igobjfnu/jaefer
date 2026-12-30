@@ -14,10 +14,11 @@ export async function telegramCall(env, method, payload) {
   return result.result;
 }
 
-export async function sendMessage(env, chatId, text) {
+export async function sendMessage(env, chatId, text, options = {}) {
   return telegramCall(env, "sendMessage", {
     chat_id: chatId,
     text,
-    disable_web_page_preview: true
+    disable_web_page_preview: true,
+    ...options
   });
 }
