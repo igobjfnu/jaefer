@@ -102,7 +102,7 @@ export async function handleMusicCommand(message, env) {
   const query = commandQuery(message.text || message.caption || "");
   if (!query) return false;
   const chatId = message.chat.id;
-  await sendMessage(env, chatId, "🔎 دا أبحث عن نسخة صوتية مرخّصة: " + query);
+  await sendMessage(env, chatId, "🔎 دا أبحث عن الأغنية: " + query);
   try {
     if (env.YOUTUBE_API_KEY) {
       const found = await sendYouTubeResults(env, chatId, query);
