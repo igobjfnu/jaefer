@@ -143,12 +143,23 @@ async function findLicensedAudio(query) {
     const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
     if (!LICENSES.has(license)) continue;
     const files = Array.isArray(meta?.files) ? meta.files : [];
-    const file = files.find(item =>
-      String(item.format || "").toLowerCase().includes("mp3") &&
-      !String(item.name || "").includes("__") &&
-      Number(item.size || 0) > 0 &&
-      Number(item.size || 0) <= 48 * 1024 * 1024
-    );
+    // Telegram sendAudio reliably accepts MP3/M4A. Prefer MP3, then M4A;
+    // reject archive derivatives and oversized files.
+    const candidates = files.filter(item => {
+      const name = String(item.name || "").toLowerCase();
+      const format = String(item.format || "").toLowerCase();
+      const ext = name.split(".").pop();
+      return ["mp3", "m4a"].includes(ext) &&
+        (format.includes("mp3") || format.includes("mpeg4") || ext === "m4a") &&
+        !name.includes("__") &&
+        Number(item.size || 0) > 0 &&
+        Number(item.size || 0) <= 48 * 1024 * 1024;
+    }).sort((a, b) => {
+      const ae = String(a.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
+      const be = String(b.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
+      return ae - be;
+    });
+    const file = candidates[0];
     if (!file) continue;
     return {
       url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
@@ -234,17 +245,10 @@ export async function handleMusicCommand(message, env) {
       }
       return true;
     }
-    const firstVideo = youtubeTitles[0];
-    if (firstVideo?.videoId) {
-      await sendMessage(env, chatId,
-        "🎵 ما حصلت ملفاً صوتياً مستقلاً متاحاً للإرسال، لكن لقيت نتيجة YouTube الأقرب لطلبك:\n" +
-        "🎧 " + firstVideo.title + "\n" +
-        "▶️ https://www.youtube.com/watch?v=" + firstVideo.videoId);
-    } else {
-      const searchUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
-      await sendMessage(env, chatId,
-        "🎵 ما حصلت ملفاً صوتياً متاحاً للإرسال حالياً. هذا بحث YouTube عن الاسم:\n" + searchUrl);
-    }
+    // Never substitute a URL for the requested audio file.
+    // YouTube metadata may improve title discovery, but is not an audio source.
+    await sendMessage(env, chatId,
+      "🎵 ما حصلت حالياً ملفاً صوتياً مطابقاً ومتاحاً للتنزيل وإعادة الإرسال. ما راح أرسل رابط بدل الملف أو أغنية مختلفة.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
