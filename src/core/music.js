@@ -4,8 +4,11 @@ import { MUSIC_COVER_JPEG_BASE64 } from "./music_cover.js";
 const LICENSES = new Set([
   "https://creativecommons.org/publicdomain/zero/1.0/",
   "http://creativecommons.org/publicdomain/zero/1.0/",
-  "https://creativecommons.org/licenses/by/4.0/",
-  "http://creativecommons.org/licenses/by/4.0/"
+  ...["by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"].flatMap(kind => [
+    "https://creativecommons.org/licenses/" + kind + "/4.0/",
+    "https://creativecommons.org/licenses/" + kind + "/3.0/",
+    "https://creativecommons.org/licenses/" + kind + "/2.5/"
+  ])
 ]);
 
 function clean(value, max = 180) {
@@ -17,17 +20,36 @@ function commandQuery(text) {
   return match ? clean(match[1], 180) : null;
 }
 
-async function findLicensedAudio(query) {
-  const q = 'mediatype:audio AND (licenseurl:"https://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"http://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"https://creativecommons.org/licenses/by/4.0/" OR licenseurl:"http://creativecommons.org/licenses/by/4.0/") AND title:' + JSON.stringify(query);
-  const searchUrl = "https://archive.org/advancedsearch.php?q=" + encodeURIComponent(q) +
-    "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&rows=8&page=1&output=json";
-  const response = await fetch(searchUrl, { headers: { accept: "application/json" } });
+function archiveQuery(query, exact) {
+  const phrase = query.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  if (exact) return 'mediatype:audio AND (title:"' + phrase + '" OR creator:"' + phrase + '" OR description:"' + phrase + '")';
+  const terms = query.split(/\s+/).filter(Boolean).slice(0, 8).map(x => '"' + x.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"');
+  return 'mediatype:audio AND (' + terms.join(" AND ") + ')';
+}
+
+async function archiveSearch(query, exact) {
+  const params = new URLSearchParams({
+    q: archiveQuery(query, exact),
+    "fl[]": "identifier,title,creator,licenseurl",
+    rows: "40",
+    page: "1",
+    output: "json"
+  });
+  const response = await fetch("https://archive.org/advancedsearch.php?" + params, {
+    headers: { accept: "application/json" }
+  });
   if (!response.ok) throw new Error("audio_search_unavailable");
   const data = await response.json();
-  const docs = data?.response?.docs || [];
+  return data?.response?.docs || [];
+}
+
+async function findLicensedAudio(query) {
+  const docs = [...await archiveSearch(query, true), ...await archiveSearch(query, false)];
+  const seen = new Set();
   for (const doc of docs) {
     const identifier = clean(doc.identifier, 120);
-    if (!identifier) continue;
+    if (!identifier || seen.has(identifier)) continue;
+    seen.add(identifier);
     const metaResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(identifier));
     if (!metaResponse.ok) continue;
     const meta = await metaResponse.json();
@@ -59,7 +81,7 @@ async function sendAudioWithCover(env, chatId, track) {
   form.set("audio", track.url);
   form.set("title", track.title);
   form.set("performer", track.performer);
-  form.set("caption", "🎵 " + track.title + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
+  form.set("caption", "🎵 " + track.title + "\nالفنان: " + track.performer + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
   form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
   const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form });
   const result = await response.json().catch(() => null);
@@ -79,7 +101,7 @@ export async function handleMusicCommand(message, env) {
       return true;
     }
     await sendMessage(env, chatId,
-      "ما لكيت حالياً ملف MP3 متاح للإرسال بهالاسم. تگدر ترسل ملف صوتي تملكه حتى نضيفه للمكتبة. ما راح أرسل روابط بدل الملف الصوتي.");
+      "ما لكيت ملف MP3 مناسب بهالاسم ضمن المصادر المتاحة. تگدر ترسل ملف صوتي عندك حق استخدامه حتى يرسله جعيفر كملف، مو كرابط.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
