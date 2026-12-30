@@ -176,7 +176,6 @@ function arabicCancel(text) {
     "الغاء الكتم": "unmute", "إلغاء الكتم": "unmute",
     "الغاء التقييد": "unrestrict", "إلغاء التقييد": "unrestrict",
     "الغاء الحظر": "unban", "إلغاء الحظر": "unban",
-    "الغاء": "cancel", "إلغاء": "cancel"
   };
   return map[t] || null;
 }
