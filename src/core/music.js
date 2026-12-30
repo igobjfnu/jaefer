@@ -1,16 +1,6 @@
 import { sendMessage, editMessage } from "./telegram.js";
 import { MUSIC_COVER_JPEG_BASE64 } from "./music_cover.js";
 
-const LICENSES = new Set([
-  "https://creativecommons.org/publicdomain/zero/1.0/",
-  "http://creativecommons.org/publicdomain/zero/1.0/",
-  ...["by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"].flatMap(kind => [
-    "https://creativecommons.org/licenses/" + kind + "/4.0/",
-    "https://creativecommons.org/licenses/" + kind + "/3.0/",
-    "https://creativecommons.org/licenses/" + kind + "/2.5/"
-  ])
-]);
-
 const AUDIO_EXTENSIONS = new Set([
   "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "wave",
   "wma", "aiff", "aif", "alac", "amr", "3gp", "mka", "webm"
@@ -150,7 +140,6 @@ async function findLicensedAudio(query, onProgress = () => {}) {
     return true;
   }).slice(0, 12);
 
-  onProgress("📋 جاري التحقق من الملفات والتراخيص... 35%");
   const checked = await Promise.all(candidates.map(async doc => {
     const identifier = clean(doc.identifier, 120);
     try {
@@ -160,7 +149,6 @@ async function findLicensedAudio(query, onProgress = () => {}) {
       if (!metaResponse.ok) return null;
       const meta = await metaResponse.json();
       const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
-      if (!LICENSES.has(license)) return null;
       const files = Array.isArray(meta?.files) ? meta.files : [];
       const file = files.filter(item => {
         const name = String(item.name || "").toLowerCase();
