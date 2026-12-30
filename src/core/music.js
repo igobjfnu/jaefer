@@ -31,7 +31,7 @@ function normalize(value) {
 }
 
 function commandQuery(text) {
-  const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
+  const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني|اغنيه|تشغيل)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
   return match ? clean(match[1], 180) : null;
 }
 
@@ -102,6 +102,29 @@ async function archiveSearch(query, exact) {
   if (!response.ok) throw new Error("audio_search_unavailable");
   const data = await response.json();
   return data?.response?.docs || [];
+}
+
+async function searchYouTubeTitles(query, apiKey) {
+  if (!apiKey) return [];
+  const params = new URLSearchParams({
+    part: "snippet",
+    type: "video",
+    maxResults: "5",
+    q: query,
+    key: apiKey
+  });
+  const response = await fetch("https://www.googleapis.com/youtube/v3/search?" + params, {
+    headers: { accept: "application/json" }
+  });
+  if (!response.ok) {
+    console.warn(JSON.stringify({ event: "youtube_metadata_search_unavailable", status: response.status }));
+    return [];
+  }
+  const data = await response.json();
+  return (data?.items || [])
+    .map(item => clean(item?.snippet?.title || "", 180))
+    .filter(Boolean)
+    .slice(0, 3);
 }
 
 async function findLicensedAudio(query) {
@@ -189,13 +212,30 @@ export async function handleMusicCommand(message, env) {
       await sendSavedAudio(env, chatId, saved);
       return true;
     }
-    const track = await findLicensedAudio(query);
+    // YouTube API is used for title discovery only. It does not download or extract YouTube audio.
+    const youtubeTitles = await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
+    let track = await findLicensedAudio(query);
+    if (!track) {
+      for (const candidate of youtubeTitles) {
+        track = await findLicensedAudio(candidate);
+        if (track) break;
+      }
+    }
     if (track) {
-      await sendArchiveAudio(env, chatId, track);
+      const sent = await sendArchiveAudio(env, chatId, track);
+      const audio = sent?.audio;
+      if (audio?.file_id && audio?.file_unique_id) {
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO music_library(file_unique_id,file_id,media_type,mime_type,file_name,title,normalized_title,uploaded_by) VALUES(?,?,?,?,?,?,?,?)"
+        ).bind(
+          audio.file_unique_id, audio.file_id, "audio", audio.mime_type || "audio/mpeg",
+          audio.file_name || (track.title + ".audio"), track.title, normalize(track.title), "licensed_archive"
+        ).run();
+      }
       return true;
     }
     await sendMessage(env, chatId,
-      "ما لكيت الملف بهذا الاسم. تگدر ترسل ملف صوتي بصيغته الأصلية، وجعيفر يحفظه بمكتبته حتى تطلبه بالاسم.");
+      "ما لكيت ملف صوتي متاح بهذا الاسم. بحثت عن الاسم، وتگدر ترسل الملف بصيغته الأصلية حتى أحفظه بمكتبة جعيفر وتطلبه بالاسم.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
