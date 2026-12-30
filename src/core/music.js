@@ -1,0 +1,78 @@
+import { sendMessage, telegramCall } from "./telegram.js";
+
+const LICENSES = new Set([
+  "https://creativecommons.org/publicdomain/zero/1.0/",
+  "http://creativecommons.org/publicdomain/zero/1.0/",
+  "https://creativecommons.org/licenses/by/4.0/",
+  "http://creativecommons.org/licenses/by/4.0/"
+]);
+
+function clean(value, max=180) {
+  return String(value || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0,max);
+}
+
+function commandQuery(text) {
+  const match = String(text || "").trim().match(/^(?:اي\s+نضيف|شغل|برو|سمعني)\s+(.+)$/iu);
+  return match ? clean(match[1], 120) : null;
+}
+
+async function findLicensedAudio(query) {
+  const q = `mediatype:audio AND (licenseurl:"https://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"http://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"https://creativecommons.org/licenses/by/4.0/" OR licenseurl:"http://creativecommons.org/licenses/by/4.0/") AND title:${JSON.stringify(query)}`;
+  const searchUrl = "https://archive.org/advancedsearch.php?q=" + encodeURIComponent(q) +
+    "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&rows=8&page=1&output=json";
+  const response = await fetch(searchUrl, { headers: { "accept": "application/json" } });
+  if (!response.ok) throw new Error("audio_search_unavailable");
+  const data = await response.json();
+  const docs = data?.response?.docs || [];
+  for (const doc of docs) {
+    const identifier = clean(doc.identifier, 120);
+    if (!identifier) continue;
+    const metaResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(identifier));
+    if (!metaResponse.ok) continue;
+    const meta = await metaResponse.json();
+    const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
+    if (!LICENSES.has(license)) continue;
+    const files = Array.isArray(meta?.files) ? meta.files : [];
+    const file = files.find(item =>
+      String(item.format || "").toLowerCase().includes("mp3") &&
+      !String(item.name || "").includes("__") &&
+      Number(item.size || 0) > 0 &&
+      Number(item.size || 0) <= 48 * 1024 * 1024
+    );
+    if (!file) continue;
+    return {
+      url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
+        String(file.name).split("/").map(encodeURIComponent).join("/"),
+      title: clean(meta?.metadata?.title || doc.title || query),
+      performer: clean(meta?.metadata?.creator || doc.creator || "مصدر مرخّص"),
+      license
+    };
+  }
+  return null;
+}
+
+export async function handleMusicCommand(message, env) {
+  const query = commandQuery(message.text || message.caption || "");
+  if (!query) return false;
+  const chatId = message.chat.id;
+  await sendMessage(env, chatId, "🔎 دا أبحث عن نسخة صوتية مرخّصة: " + query);
+  try {
+    const track = await findLicensedAudio(query);
+    if (!track) {
+      await sendMessage(env, chatId,
+        "ما لكيت ملف MP3 مناسب بترخيص واضح لهالاسم. جرّب عنواناً آخر، أو ارفع ملفاً عندك حق باستخدامه.");
+      return true;
+    }
+    await telegramCall(env, "sendAudio", {
+      chat_id: chatId,
+      audio: track.url,
+      title: track.title,
+      performer: track.performer,
+      caption: "🎵 " + track.title + "\nالمصدر: Internet Archive\nالترخيص: " + track.license
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
+    await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
+  }
+  return true;
+}
