@@ -1,4 +1,4 @@
-import { sendMessage } from "./telegram.js";
+import { sendMessage, telegramCall } from "./telegram.js";
 import { MUSIC_COVER_JPEG_BASE64 } from "./music_cover.js";
 
 const LICENSES = new Set([
@@ -11,13 +11,74 @@ const LICENSES = new Set([
   ])
 ]);
 
+const AUDIO_EXTENSIONS = new Set([
+  "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "wave",
+  "wma", "aiff", "aif", "alac", "amr", "3gp", "mka", "webm"
+]);
+
 function clean(value, max = 180) {
   return String(value || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function normalize(value) {
+  return clean(value, 180).toLocaleLowerCase("ar")
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[إأآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ـ/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ").trim();
 }
 
 function commandQuery(text) {
   const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
   return match ? clean(match[1], 180) : null;
+}
+
+function audioFileInfo(message) {
+  if (message.audio?.file_id) {
+    return {
+      fileId: message.audio.file_id,
+      uniqueId: message.audio.file_unique_id,
+      mediaType: "audio",
+      mimeType: message.audio.mime_type || "audio/mpeg",
+      fileName: message.audio.file_name || (message.audio.title ? message.audio.title + ".audio" : "audio-file"),
+      title: clean(message.caption || message.audio.title || message.audio.file_name?.replace(/\.[^.]+$/, "") || "ملف صوتي")
+    };
+  }
+  const doc = message.document;
+  if (!doc?.file_id) return null;
+  const fileName = clean(doc.file_name || "audio-file", 180);
+  const ext = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
+  const mime = String(doc.mime_type || "").toLowerCase();
+  if (!mime.startsWith("audio/") && !AUDIO_EXTENSIONS.has(ext)) return null;
+  return {
+    fileId: doc.file_id,
+    uniqueId: doc.file_unique_id,
+    mediaType: "document",
+    mimeType: mime || "application/octet-stream",
+    fileName,
+    title: clean(message.caption || fileName.replace(/\.[^.]+$/, "") || "ملف صوتي")
+  };
+}
+
+export async function handleMusicUpload(message, env) {
+  const file = audioFileInfo(message);
+  if (!file) return false;
+  const title = clean(file.title.replace(/^\s*(?:حفظ|اسم)\s*[:：-]?\s*/u, "")) || "ملف صوتي";
+  await env.DB.prepare(
+    "INSERT INTO music_library(file_unique_id,file_id,media_type,mime_type,file_name,title,normalized_title,uploaded_by) VALUES(?,?,?,?,?,?,?,?) " +
+    "ON CONFLICT(file_unique_id) DO UPDATE SET file_id=excluded.file_id,media_type=excluded.media_type,mime_type=excluded.mime_type,file_name=excluded.file_name,title=excluded.title,normalized_title=excluded.normalized_title,uploaded_by=excluded.uploaded_by"
+  ).bind(
+    file.uniqueId || file.fileId, file.fileId, file.mediaType, file.mimeType,
+    file.fileName, title, normalize(title), String(message.from?.id || "")
+  ).run();
+  await sendMessage(env, message.chat.id,
+    "✅ انحفظ الملف بمكتبة جعيفر.\n🎵 الاسم: " + title +
+    "\n📁 الصيغة: " + (file.fileName.split(".").pop()?.toUpperCase() || file.mediaType) +
+    "\nتگدر تطلبه هسه بكتابة: يوت " + title +
+    "\n\nتأكد أن عندك حق استخدام الملف وإعادة إرساله.");
+  return true;
 }
 
 function archiveQuery(query, exact) {
@@ -74,7 +135,28 @@ async function findLicensedAudio(query) {
   return null;
 }
 
-async function sendAudioWithCover(env, chatId, track) {
+async function findSavedAudio(env, query) {
+  const key = normalize(query);
+  if (!key) return null;
+  return env.DB.prepare(
+    "SELECT file_id,media_type,mime_type,file_name,title FROM music_library " +
+    "WHERE normalized_title=? OR normalized_title LIKE ? " +
+    "ORDER BY CASE WHEN normalized_title=? THEN 0 ELSE 1 END, id DESC LIMIT 1"
+  ).bind(key, "%" + key + "%", key).first();
+}
+
+async function sendSavedAudio(env, chatId, track) {
+  const bytes = Uint8Array.from(atob(MUSIC_COVER_JPEG_BASE64), ch => ch.charCodeAt(0));
+  const form = new FormData();
+  form.set("chat_id", String(chatId));
+  form.set(track.media_type === "audio" ? "audio" : "document", track.file_id);
+  form.set("caption", "🎵 " + clean(track.title) + "\n📁 من مكتبة جعيفر");
+  form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
+  const method = track.media_type === "audio" ? "sendAudio" : "sendDocument";
+  await telegramCall(env, method, Object.fromEntries(form.entries().filter(([key]) => key !== "thumbnail")));
+}
+
+async function sendArchiveAudio(env, chatId, track) {
   const bytes = Uint8Array.from(atob(MUSIC_COVER_JPEG_BASE64), ch => ch.charCodeAt(0));
   const form = new FormData();
   form.set("chat_id", String(chatId));
@@ -93,15 +175,20 @@ export async function handleMusicCommand(message, env) {
   const query = commandQuery(message.text || message.caption || "");
   if (!query) return false;
   const chatId = message.chat.id;
-  await sendMessage(env, chatId, "🔎 دا أبحث عن ملف صوتي للأغنية: " + query);
+  await sendMessage(env, chatId, "🔎 دا أبحث بمكتبة جعيفر عن: " + query);
   try {
+    const saved = await findSavedAudio(env, query);
+    if (saved) {
+      await sendSavedAudio(env, chatId, saved);
+      return true;
+    }
     const track = await findLicensedAudio(query);
     if (track) {
-      await sendAudioWithCover(env, chatId, track);
+      await sendArchiveAudio(env, chatId, track);
       return true;
     }
     await sendMessage(env, chatId,
-      "ما لكيت ملف MP3 مناسب بهالاسم ضمن المصادر المتاحة. تگدر ترسل ملف صوتي عندك حق استخدامه حتى يرسله جعيفر كملف، مو كرابط.");
+      "ما لكيت الملف بهذا الاسم. تگدر ترسل ملف صوتي بصيغته الأصلية، وجعيفر يحفظه بمكتبته حتى تطلبه بالاسم.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
