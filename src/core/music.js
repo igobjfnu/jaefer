@@ -152,8 +152,15 @@ async function sendSavedAudio(env, chatId, track) {
   form.set(track.media_type === "audio" ? "audio" : "document", track.file_id);
   form.set("caption", "🎵 " + clean(track.title) + "\n📁 من مكتبة جعيفر");
   form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
+  if (track.media_type === "audio") form.set("title", clean(track.title));
   const method = track.media_type === "audio" ? "sendAudio" : "sendDocument";
-  await telegramCall(env, method, Object.fromEntries(form.entries().filter(([key]) => key !== "thumbnail")));
+  const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
+    method: "POST",
+    body: form
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) throw new Error("telegram_saved_audio_send_failed");
+  return result.result;
 }
 
 async function sendArchiveAudio(env, chatId, track) {
