@@ -84,8 +84,10 @@ export async function handleMusicUpload(message, env) {
 function archiveQuery(query, exact) {
   const phrase = query.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   if (exact) return 'mediatype:audio AND (title:"' + phrase + '" OR creator:"' + phrase + '" OR description:"' + phrase + '")';
-  const terms = query.split(/\s+/).filter(Boolean).slice(0, 8).map(x => '"' + x.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"');
-  return 'mediatype:audio AND (' + terms.join(" AND ") + ')';
+  const terms = query.split(/\\s+/).filter(Boolean).slice(0, 8).map(x => '"' + x.replace(/\\\\/g, "\\\\\\\\").replace(/"/g, '\\\\"') + '"');
+  // Relax broad searches: requiring every token hid many legitimate archive results.
+  // License validation and audio-file checks still run before any file is sent.
+  return 'mediatype:audio AND (' + terms.join(" OR ") + ')';
 }
 
 async function archiveSearch(query, exact) {
