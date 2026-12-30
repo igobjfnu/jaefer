@@ -205,14 +205,11 @@ export async function handleMusicCommand(message, env) {
   const query = commandQuery(message.text || message.caption || "");
   if (!query) return false;
   const chatId = message.chat.id;
-  await sendMessage(env, chatId, "🔎 دا أبحث بمكتبة جعيفر عن: " + query);
+  await sendMessage(env, chatId, "🔎 دا أبحث بالإنترنت عن الملف الصوتي: " + query);
   try {
-    const saved = await findSavedAudio(env, query);
-    if (saved) {
-      await sendSavedAudio(env, chatId, saved);
-      return true;
-    }
-    // YouTube API is used for title discovery only. It does not download or extract YouTube audio.
+    // Search external sources first. The local library is intentionally not used
+    // for name-based requests because the user wants fresh internet discovery.
+    // YouTube API is used for title discovery only; it does not download audio.
     const youtubeTitles = await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
     let track = await findLicensedAudio(query);
     if (!track) {
@@ -235,7 +232,7 @@ export async function handleMusicCommand(message, env) {
       return true;
     }
     await sendMessage(env, chatId,
-      "ما لكيت ملف صوتي متاح بهذا الاسم. بحثت عن الاسم، وتگدر ترسل الملف بصيغته الأصلية حتى أحفظه بمكتبة جعيفر وتطلبه بالاسم.");
+      "ما حصلت نسخة صوتية متاحة قانونياً بهذا الاسم من مصادر الإنترنت اللي أگدر أستخدمها. جرّب اسم الفنان ويا اسم الأغنية.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
