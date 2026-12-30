@@ -24,14 +24,20 @@ function normalize(value) {
     .replace(/\s+/g, " ").trim();
 }
 
-function isRelevantTrack(query, title) {
-  const ignored = new Set(["ال", "ل", "في", "من", "على", "يا", "the", "a", "an", "and"]);
-  const wanted = normalize(query).split(" ").filter(token => token.length > 1 && !ignored.has(token));
-  const actual = new Set(normalize(title).split(" ").filter(Boolean));
+function isRelevantTrack(query, metadataText) {
+  const ignored = new Set(["ال", "ل", "في", "من", "على", "يا", "و", "ب", "the", "a", "an", "and"]);
+  const wanted = [...new Set(normalize(query).split(" ").filter(token => token.length > 1 && !ignored.has(token)))];
+  const haystack = normalize(metadataText);
+  const actual = new Set(haystack.split(" ").filter(Boolean));
   if (!wanted.length || !actual.size) return false;
-  // Require every meaningful search term to appear in the track title.
-  // Never accept a result merely because one generic word matched.
-  return wanted.every(token => actual.has(token));
+
+  const matched = wanted.filter(token => actual.has(token)).length;
+  if (wanted.length <= 2) return matched === wanted.length;
+
+  // For longer queries (including lyric fragments), accept a meaningful
+  // majority of the distinctive words, never a single generic-word match.
+  const required = Math.max(2, Math.ceil(wanted.length * 0.55));
+  return matched >= required && matched / wanted.length >= 0.5;
 }
 
 function commandQuery(text) {
@@ -161,7 +167,14 @@ async function findLicensedAudio(query, onProgress = () => {}) {
       const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
       const files = Array.isArray(meta?.files) ? meta.files : [];
       const trackTitle = clean(meta?.metadata?.title || doc.title || "");
-      if (!isRelevantTrack(query, trackTitle)) return null;
+      const searchableMetadata = [
+        trackTitle,
+        clean(meta?.metadata?.description || "", 1200),
+        clean(meta?.metadata?.subject || "", 500),
+        clean(meta?.metadata?.creator || doc.creator || "", 300),
+        identifier
+      ].join(" ");
+      if (!isRelevantTrack(query, searchableMetadata)) return null;
       const file = files.filter(item => {
         const name = String(item.name || "").toLowerCase();
         const format = String(item.format || "").toLowerCase();
