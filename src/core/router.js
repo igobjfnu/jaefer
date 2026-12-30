@@ -1,5 +1,6 @@
 import { sendMessage, editMessage, answerCallback } from "./telegram.js";
 import { handleSecurityCommand, moderateMessage, showSecurityLog, rememberGroupMember, handleArabicModerationCommand, handleModerationCallback } from "./security.js";
+import { handleAutoScanCommand, autoScanMessage } from "./auto_scan.js";
 
 const MAIN_TEXT = [
   "🛡️ جعيفر | JAEFER",
