@@ -13,6 +13,10 @@ const HELP = [
   "تنبيه: هذه نسخة تأسيسية. إجراءات الحماية الفعلية تُفعّل بعد إكمال الصلاحيات والاختبارات."
 ].join("\n");
 
+const REMOVE_OLD_KEYBOARD = {
+  reply_markup: { remove_keyboard: true }
+};
+
 export async function routeUpdate(update, env) {
   const message = update.message;
   if (!message?.chat?.id || typeof message.text !== "string") return;
@@ -21,7 +25,7 @@ export async function routeUpdate(update, env) {
   const command = text.split(/\s+/, 1)[0].split("@", 1)[0].toLowerCase();
 
   if (command === "/start" || command === "/help") {
-    await sendMessage(env, message.chat.id, HELP);
+    await sendMessage(env, message.chat.id, HELP, REMOVE_OLD_KEYBOARD);
     return;
   }
 
@@ -29,7 +33,8 @@ export async function routeUpdate(update, env) {
     await sendMessage(
       env,
       message.chat.id,
-      "🛡️ نظام الحماية قيد البناء. حالياً لا ينفّذ حظراً أو كتماً تلقائياً، حتى لا يتضرر أعضاء الكروب بسبب إعداد ناقص."
+      "🛡️ نظام الحماية قيد البناء. حالياً لا ينفّذ حظراً أو كتماً تلقائياً، حتى لا يتضرر أعضاء الكروب بسبب إعداد ناقص.",
+      REMOVE_OLD_KEYBOARD
     );
   }
 }
