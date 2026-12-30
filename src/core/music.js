@@ -12,7 +12,7 @@ function clean(value, max=180) {
 }
 
 function commandQuery(text) {
-  const match = String(text || "").trim().match(/^(?:اي\s+نضيف|شغل|برو|سمعني)\s+(.+)$/iu);
+  const match = String(text || "").trim().match(/^(?:يوت|شغل|برو|سمعني)\s+(.+)$/iu);
   return match ? clean(match[1], 120) : null;
 }
 
