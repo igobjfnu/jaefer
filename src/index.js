@@ -30,8 +30,13 @@ export default {
       return json({ ok: false, error: "not_found" }, 404);
     }
 
+    if (!env.TELEGRAM_WEBHOOK_SECRET) {
+      console.error(JSON.stringify({ event: "webhook_secret_missing" }));
+      return json({ ok: false, error: "server_not_configured" }, 503);
+    }
+
     const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
-    if (!constantTimeEqual(suppliedSecret, env.TELEGRAM_WEBHOOK_SECRET || "")) {
+    if (!constantTimeEqual(suppliedSecret, env.TELEGRAM_WEBHOOK_SECRET)) {
       return json({ ok: false, error: "unauthorized" }, 401);
     }
 
