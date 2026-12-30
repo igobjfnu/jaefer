@@ -118,3 +118,22 @@ export async function moderateMessage(message, env) {
 
   if (reason) await deleteForReason(env, message, reason);
 }
+
+export async function showSecurityLog(message, env) {
+  const chat = message.chat;
+  if (!chat || !["group", "supergroup"].includes(chat.type)) return true;
+  if (!await isAdmin(env, chat.id, message.from?.id)) {
+    await sendMessage(env, chat.id, "⛔ سجل الحماية للمشرفين فقط.");
+    return true;
+  }
+  const result = await env.DB.prepare("SELECT action,reason_code,target_id,created_at FROM moderation_logs WHERE chat_id=? ORDER BY id DESC LIMIT 10")
+    .bind(String(chat.id)).all();
+  const rows = result.results || [];
+  if (!rows.length) {
+    await sendMessage(env, chat.id, "📋 ماكو إجراءات مسجلة للحماية بهذا الكروب بعد.");
+    return true;
+  }
+  const lines = rows.map((r, i) => (i + 1) + ". " + r.action + " | " + (r.reason_code || "-") + " | ID: " + (r.target_id || "-") + " | " + r.created_at);
+  await sendMessage(env, chat.id, "📋 آخر إجراءات الحماية:\n" + lines.join("\n"));
+  return true;
+}
