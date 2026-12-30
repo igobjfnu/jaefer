@@ -1,5 +1,5 @@
 import { sendMessage, editMessage, answerCallback } from "./telegram.js";
-import { handleSecurityCommand, moderateMessage, showSecurityLog } from "./security.js";
+import { handleSecurityCommand, moderateMessage, showSecurityLog, rememberGroupMember, handleArabicModerationCommand, handleModerationCallback } from "./security.js";
 
 const MAIN_TEXT = [
   "🛡️ جعيفر | JAEFER",
@@ -52,7 +52,7 @@ export async function routeUpdate(update,env){
   await moderateMessage(message,env);
   return;
  }
- const raw=(message.text || message.caption || "").trim();
+ await rememberGroupMember(message,env);\n if(typeof message.text==="string" && await handleArabicModerationCommand(message,env)) return;\n const raw=(message.text || message.caption || "").trim();
  const first=raw.split(/\s+/,1)[0];
  const command=first.split("@",1)[0].toLowerCase();
  const args=raw.split(/\s+/).slice(1);
