@@ -1,4 +1,5 @@
 import { sendMessage, editMessage, answerCallback } from "./telegram.js";
+import { handleSecurityCommand, moderateMessage } from "./security.js";
 
 const MAIN_TEXT = [
   "🛡️ جعيفر | JAEFER",
@@ -10,103 +11,60 @@ const MAIN_TEXT = [
   "🔐 الحماية أولاً، وباقي الأنظمة مستقلة."
 ].join("\n");
 
-const MENU = {
-  inline_keyboard: [
-    [{text:"🛡️ الحماية والخصوصية",callback_data:"menu:security"}],
-    [{text:"📊 التفاعل والنشاط",callback_data:"menu:activity"},{text:"🎮 الألعاب",callback_data:"menu:games"}],
-    [{text:"🎯 التسلية والمسابقات",callback_data:"menu:fun"},{text:"🎵 الموسيقى",callback_data:"menu:music"}],
-    [{text:"⚙️ أوامر الكروب",callback_data:"menu:group"},{text:"🔧 إعدادات جعيفر",callback_data:"menu:settings"}],
-    [{text:"ℹ️ المساعدة والأوامر",callback_data:"menu:help"}]
-  ]
-};
-
+const MENU = { inline_keyboard: [
+  [{text:"🛡️ الحماية والخصوصية",callback_data:"menu:security"}],
+  [{text:"📊 التفاعل والنشاط",callback_data:"menu:activity"},{text:"🎮 الألعاب",callback_data:"menu:games"}],
+  [{text:"🎯 التسلية والمسابقات",callback_data:"menu:fun"},{text:"🎵 الموسيقى",callback_data:"menu:music"}],
+  [{text:"⚙️ أوامر الكروب",callback_data:"menu:group"},{text:"🔧 إعدادات جعيفر",callback_data:"menu:settings"}],
+  [{text:"ℹ️ المساعدة والأوامر",callback_data:"menu:help"}]
+]};
 const PAGES = {
-  security: {
-    title:"🛡️ نظام الحماية والخصوصية",
-    body:"إدارة الحماية تشمل مكافحة السبام والتكرار والروابط والتاك، الإنذارات والتقييد، وسجل الإجراءات.\n\nالحالة: قيد التنفيذ والاختبار. لا توجد عقوبات تلقائية مفعّلة حالياً."
-  },
-  activity: {
-    title:"📊 نظام التفاعل والنشاط",
-    body:"نظام النقاط والمستويات والترحيب ومتابعة نشاط الأعضاء.\n\nالحالة: واجهة النظام جاهزة، ومحرك النقاط قيد التنفيذ."
-  },
-  games: {
-    title:"🎮 نظام الألعاب",
-    body:"ألعاب وتحديات داخل الكروب مع نتائج مستقلة لكل مجموعة.\n\nالحالة: قيد التنفيذ."
-  },
-  fun: {
-    title:"🎯 نظام التسلية والمسابقات",
-    body:"ألغاز ومسابقات وأسئلة وتحديات للأعضاء.\n\nالحالة: قيد التنفيذ."
-  },
-  music: {
-    title:"🎵 نظام الموسيقى",
-    body:"قسم الموسيقى منفصل عن الحماية. تشغيل الصوت داخل مكالمات تيليگرام يحتاج محرك صوت مستقل، وليس Telegram Bot API وحده.\n\nالحالة: التخطيط والتكامل قيد التنفيذ."
-  },
-  group: {
-    title:"⚙️ أوامر الكروب",
-    body:"إدارة القوانين والوصف والاسم والتثبيت والتنظيف والرتب وأوامر الأعضاء.\n\nالحالة: قيد التنفيذ."
-  },
-  settings: {
-    title:"🔧 إعدادات جعيفر",
-    body:"إعدادات كل كروب ستكون مستقلة، ولا يقدر عضو عادي يغيّر إعدادات المشرفين.\n\nالحالة: نجهّز نظام الصلاحيات قبل تفعيل الأوامر الحساسة."
-  },
-  help: {
-    title:"ℹ️ المساعدة",
-    body:"/start أو /menu لفتح لوحة جعيفر\n/help لعرض المساعدة\n/security لحالة الحماية\n\nأضف جعيفر إلى الكروب وارفعه مشرفاً بالصلاحيات الضرورية قبل اختبار أوامر الإدارة."
-  }
+ security:{title:"🛡️ نظام الحماية والخصوصية",body:"أوامر المشرفين داخل الكروب:\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n\nعند تفعيل الحماية يحذف جعيفر الروابط والتاك الجماعي والرسائل المتكررة والسبام. يحتاج صلاحية حذف الرسائل. العقوبات الأخرى قيد التطوير."},
+ activity:{title:"📊 نظام التفاعل والنشاط",body:"محرك النقاط والمستويات والترحيب قيد التنفيذ."},
+ games:{title:"🎮 نظام الألعاب",body:"الألعاب والتحديات قيد التنفيذ."},
+ fun:{title:"🎯 نظام التسلية والمسابقات",body:"الألغاز والمسابقات قيد التنفيذ."},
+ music:{title:"🎵 نظام الموسيقى",body:"تشغيل الصوت داخل المكالمات يحتاج محرك صوت مستقل. التكامل قيد التنفيذ."},
+ group:{title:"⚙️ أوامر الكروب",body:"أوامر إدارة الكروب قيد التنفيذ."},
+ settings:{title:"🔧 إعدادات جعيفر",body:"إعدادات مستقلة لكل كروب. أوامر الإدارة للمشرفين فقط."},
+ help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة\n/security لعرض أوامر الحماية\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off"}
 };
-
-function pageKeyboard() {
-  return {inline_keyboard:[
-    [{text:"⬅️ القائمة الرئيسية",callback_data:"menu:home"}]
-  ]};
+const pageKeyboard=()=>({inline_keyboard:[[{text:"⬅️ القائمة الرئيسية",callback_data:"menu:home"}]]});
+async function showPage(env,chatId,messageId,key){
+ const page=PAGES[key]; if(!page)return;
+ const body=page.title+"\n\n"+page.body;
+ if(messageId) await editMessage(env,chatId,messageId,body,{reply_markup:pageKeyboard()});
+ else await sendMessage(env,chatId,body,{reply_markup:pageKeyboard()});
 }
 
-async function showMenu(env, chatId) {
-  await sendMessage(env, chatId, MAIN_TEXT, {reply_markup:MENU});
-}
-
-async function showPage(env, chatId, messageId, key) {
-  const page=PAGES[key];
-  if (!page) return;
-  const body=page.title+"\n\n"+page.body;
-  if (messageId) {
-    await editMessage(env,chatId,messageId,body,{reply_markup:pageKeyboard()});
-  } else {
-    await sendMessage(env,chatId,body,{reply_markup:pageKeyboard()});
-  }
-}
-
-export async function routeUpdate(update, env) {
-  const callback=update.callback_query;
-  if (callback?.id) {
-    const data=String(callback.data||"");
-    const chatId=callback.message?.chat?.id;
-    const messageId=callback.message?.message_id;
-    await answerCallback(env,callback.id);
-    if (!chatId) return;
-    if (data==="menu:home") {
-      await editMessage(env,chatId,messageId,MAIN_TEXT,{reply_markup:MENU});
-      return;
-    }
-    if (data.startsWith("menu:")) {
-      await showPage(env,chatId,messageId,data.slice(5));
-    }
-    return;
-  }
-
-  const message=update.message;
-  if (!message?.chat?.id || typeof message.text!=="string") return;
-  const command=message.text.trim().split(/\s+/,1)[0].split("@",1)[0].toLowerCase();
-
-  if (command==="/start" || command==="/menu") {
-    await sendMessage(env,message.chat.id,MAIN_TEXT,{reply_markup:MENU});
-    return;
-  }
-  if (command==="/help") {
-    await showPage(env,message.chat.id,null,"help");
-    return;
-  }
-  if (command==="/security") {
-    await showPage(env,message.chat.id,null,"security");
-  }
+export async function routeUpdate(update,env){
+ const callback=update.callback_query;
+ if(callback?.id){
+  const chatId=callback.message?.chat?.id, messageId=callback.message?.message_id;
+  await answerCallback(env,callback.id);
+  if(!chatId)return;
+  if(callback.data==="menu:home") await editMessage(env,chatId,messageId,MAIN_TEXT,{reply_markup:MENU});
+  else if(String(callback.data||"").startsWith("menu:")) await showPage(env,chatId,messageId,String(callback.data).slice(5));
+  return;
+ }
+ const message=update.message || update.edited_message;
+ if(!message?.chat?.id)return;
+ if(typeof message.text!=="string" && typeof message.caption!=="string"){
+  await moderateMessage(message,env);
+  return;
+ }
+ const raw=(message.text || message.caption || "").trim();
+ const first=raw.split(/\s+/,1)[0];
+ const command=first.split("@",1)[0].toLowerCase();
+ const args=raw.split(/\s+/).slice(1);
+ if(["/protection","/antilink","/antispam","/antirepeat"].includes(command)){
+  await handleSecurityCommand(message,env,command,args);
+  return;
+ }
+ if(command==="/start" || command==="/menu"){
+  await sendMessage(env,message.chat.id,MAIN_TEXT,{reply_markup:MENU});
+  return;
+ }
+ if(command==="/help"){await showPage(env,message.chat.id,null,"help");return;}
+ if(command==="/security"){await showPage(env,message.chat.id,null,"security");return;}
+ await moderateMessage(message,env);
 }
