@@ -1,5 +1,5 @@
 import { sendMessage, editMessage, answerCallback } from "./telegram.js";
-import { handleSecurityCommand, moderateMessage } from "./security.js";
+import { handleSecurityCommand, moderateMessage, showSecurityLog } from "./security.js";
 
 const MAIN_TEXT = [
   "🛡️ جعيفر | JAEFER",
@@ -19,14 +19,14 @@ const MENU = { inline_keyboard: [
   [{text:"ℹ️ المساعدة والأوامر",callback_data:"menu:help"}]
 ]};
 const PAGES = {
- security:{title:"🛡️ نظام الحماية والخصوصية",body:"أوامر المشرفين داخل الكروب:\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n\nعند تفعيل الحماية يحذف جعيفر الروابط والتاك الجماعي والرسائل المتكررة والسبام. يحتاج صلاحية حذف الرسائل. العقوبات الأخرى قيد التطوير."},
+ security:{title:"🛡️ نظام الحماية والخصوصية",body:"أوامر المشرفين داخل الكروب:\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n/securitylog لآخر 10 إجراءات\n\nعند تفعيل الحماية يحذف جعيفر الروابط والتاك الجماعي والرسائل المتكررة والسبام. يحتاج صلاحية حذف الرسائل. العقوبات الأخرى قيد التطوير."},
  activity:{title:"📊 نظام التفاعل والنشاط",body:"محرك النقاط والمستويات والترحيب قيد التنفيذ."},
  games:{title:"🎮 نظام الألعاب",body:"الألعاب والتحديات قيد التنفيذ."},
  fun:{title:"🎯 نظام التسلية والمسابقات",body:"الألغاز والمسابقات قيد التنفيذ."},
  music:{title:"🎵 نظام الموسيقى",body:"تشغيل الصوت داخل المكالمات يحتاج محرك صوت مستقل. التكامل قيد التنفيذ."},
  group:{title:"⚙️ أوامر الكروب",body:"أوامر إدارة الكروب قيد التنفيذ."},
  settings:{title:"🔧 إعدادات جعيفر",body:"إعدادات مستقلة لكل كروب. أوامر الإدارة للمشرفين فقط."},
- help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة\n/security لعرض أوامر الحماية\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off"}
+ help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة\n/security لعرض أوامر الحماية\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n/securitylog لآخر 10 إجراءات"}
 };
 const pageKeyboard=()=>({inline_keyboard:[[{text:"⬅️ القائمة الرئيسية",callback_data:"menu:home"}]]});
 async function showPage(env,chatId,messageId,key){
@@ -56,7 +56,7 @@ export async function routeUpdate(update,env){
  const first=raw.split(/\s+/,1)[0];
  const command=first.split("@",1)[0].toLowerCase();
  const args=raw.split(/\s+/).slice(1);
- if(["/protection","/antilink","/antispam","/antirepeat"].includes(command)){
+ if(command==="/securitylog"){await showSecurityLog(message,env);return;}\n if(["/protection","/antilink","/antispam","/antirepeat"].includes(command)){
   await handleSecurityCommand(message,env,command,args);
   return;
  }
