@@ -1,4 +1,5 @@
-import { sendMessage, telegramCall } from "./telegram.js";
+import { sendMessage } from "./telegram.js";
+import { MUSIC_COVER_JPEG_BASE64 } from "./music_cover.js";
 
 const LICENSES = new Set([
   "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -51,6 +52,20 @@ async function findLicensedAudio(query) {
   return null;
 }
 
+async function sendAudioWithCover(env, chatId, track) {
+  const bytes = Uint8Array.from(atob(MUSIC_COVER_JPEG_BASE64), ch => ch.charCodeAt(0));
+  const form = new FormData();
+  form.set("chat_id", String(chatId));
+  form.set("audio", track.url);
+  form.set("title", track.title);
+  form.set("performer", track.performer);
+  form.set("caption", "🎵 " + track.title + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
+  form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
+  const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) throw new Error("telegram_send_audio_failed");
+  return result.result;
+}
 export async function handleMusicCommand(message, env) {
   const query = commandQuery(message.text || message.caption || "");
   if (!query) return false;
@@ -63,13 +78,7 @@ export async function handleMusicCommand(message, env) {
         "ما لكيت ملف MP3 مناسب بترخيص واضح لهالاسم. جرّب عنواناً آخر، أو ارفع ملفاً عندك حق باستخدامه.");
       return true;
     }
-    await telegramCall(env, "sendAudio", {
-      chat_id: chatId,
-      audio: track.url,
-      title: track.title,
-      performer: track.performer,
-      caption: "🎵 " + track.title + "\nالمصدر: Internet Archive\nالترخيص: " + track.license
-    });
+    await sendAudioWithCover(env, chatId, track);
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
     await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
