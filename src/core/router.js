@@ -9,7 +9,8 @@ const MAIN_TEXT = [
   "اختار النظام المطلوب من الأزرار:",
   "",
   "🔐 الحماية أولاً، وباقي الأنظمة مستقلة."
-].join("\n");
+].join("
+");
 
 const MENU = { inline_keyboard: [
   [{text:"🛡️ الحماية والخصوصية",callback_data:"menu:security"}],
@@ -19,19 +20,34 @@ const MENU = { inline_keyboard: [
   [{text:"ℹ️ المساعدة والأوامر",callback_data:"menu:help"}]
 ]};
 const PAGES = {
- security:{title:"🛡️ نظام الحماية والخصوصية",body:"أوامر المشرفين داخل الكروب:\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n/securitylog لآخر 10 إجراءات\n\nعند تفعيل الحماية يحذف جعيفر الروابط والتاك الجماعي والرسائل المتكررة والسبام. يحتاج صلاحية حذف الرسائل. العقوبات الأخرى قيد التطوير."},
+ security:{title:"🛡️ نظام الحماية والخصوصية",body:"أوامر المشرفين داخل الكروب:
+/protection on أو off
+/antilink on أو off
+/antispam on أو off
+/antirepeat on أو off
+/securitylog لآخر 10 إجراءات
+
+عند تفعيل الحماية يحذف جعيفر الروابط والتاك الجماعي والرسائل المتكررة والسبام. يحتاج صلاحية حذف الرسائل. العقوبات الأخرى قيد التطوير."},
  activity:{title:"📊 نظام التفاعل والنشاط",body:"محرك النقاط والمستويات والترحيب قيد التنفيذ."},
  games:{title:"🎮 نظام الألعاب",body:"الألعاب والتحديات قيد التنفيذ."},
  fun:{title:"🎯 نظام التسلية والمسابقات",body:"الألغاز والمسابقات قيد التنفيذ."},
  music:{title:"🎵 نظام الموسيقى",body:"تشغيل الصوت داخل المكالمات يحتاج محرك صوت مستقل. التكامل قيد التنفيذ."},
  group:{title:"⚙️ أوامر الكروب",body:"أوامر إدارة الكروب قيد التنفيذ."},
  settings:{title:"🔧 إعدادات جعيفر",body:"إعدادات مستقلة لكل كروب. أوامر الإدارة للمشرفين فقط."},
- help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة\n/security لعرض أوامر الحماية\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n/securitylog لآخر 10 إجراءات"}
+ help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة
+/security لعرض أوامر الحماية
+/protection on أو off
+/antilink on أو off
+/antispam on أو off
+/antirepeat on أو off
+/securitylog لآخر 10 إجراءات"}
 };
 const pageKeyboard=()=>({inline_keyboard:[[{text:"⬅️ القائمة الرئيسية",callback_data:"menu:home"}]]});
 async function showPage(env,chatId,messageId,key){
  const page=PAGES[key]; if(!page)return;
- const body=page.title+"\n\n"+page.body;
+ const body=page.title+"
+
+"+page.body;
  if(messageId) await editMessage(env,chatId,messageId,body,{reply_markup:pageKeyboard()});
  else await sendMessage(env,chatId,body,{reply_markup:pageKeyboard()});
 }
@@ -53,7 +69,9 @@ export async function routeUpdate(update,env){
   await moderateMessage(message,env);
   return;
  }
- await rememberGroupMember(message,env);\n if(typeof message.text==="string" && await handleArabicModerationCommand(message,env)) return;\n const raw=(message.text || message.caption || "").trim();
+ await rememberGroupMember(message,env);
+ if(typeof message.text==="string" && await handleArabicModerationCommand(message,env)) return;
+ const raw=(message.text || message.caption || "").trim();
  const first=raw.split(/\s+/,1)[0];
  const command=first.split("@",1)[0].toLowerCase();
  const args=raw.split(/\s+/).slice(1);
