@@ -52,6 +52,7 @@ export async function routeUpdate(update,env){
  if(!message?.chat?.id)return;
  if(typeof message.text!=="string" && typeof message.caption!=="string"){
   await rememberGroupMember(message,env);
+  await autoScanMessage(message,env);
   await moderateMessage(message,env);
   return;
  }
