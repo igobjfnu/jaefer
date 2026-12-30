@@ -15,7 +15,7 @@ async function activateAddedGroup(update,env){
  settings.auto_scan={...auto,...(settings.auto_scan||{})};
  await env.DB.prepare("INSERT INTO module_settings(chat_id,module_key,enabled,settings_json) VALUES(?,'security',1,?) ON CONFLICT(chat_id,module_key) DO UPDATE SET enabled=1,settings_json=excluded.settings_json,updated_at=datetime('now')").bind(id,JSON.stringify(settings)).run();
  let info={...chat},invite=chat.invite_link||"",photo=chat.photo?.small_file_id||null;
- try{const full=await (await import("./telegram.js")).telegramCall(env,"getChat",{chat_id:chat.id});info={...info,...full};invite=full.invite_link||invite;photo=full.photo?.small_file_id||photo;}catch{}
+ try{const full=await telegramCall(env,"getChat",{chat_id:chat.id});info={...info,...full};invite=full.invite_link||invite;photo=full.photo?.small_file_id||photo;}catch{}
  if(!invite){try{const created=await (await import("./telegram.js")).telegramCall(env,"createChatInviteLink",{chat_id:chat.id});invite=created?.invite_link||"";}catch{}}
  const desc=String(info.description||"ماكو وصف مضاف لهذا الكروب.").slice(0,700);
  const title=String(info.title||chat.title||"كروب جديد").slice(0,150);
@@ -25,7 +25,7 @@ async function activateAddedGroup(update,env){
  await sendMessage(env,chat.id,caption,{parse_mode:"HTML"});return true;
 }
 
-import { sendMessage, editMessage, answerCallback } from "./telegram.js";
+import { sendMessage, editMessage, answerCallback, telegramCall } from "./telegram.js";
 import { handleSecurityCommand, moderateMessage, showSecurityLog, rememberGroupMember, handleArabicModerationCommand, handleModerationCallback } from "./security.js";
 import { handleAutoScanCommand, autoScanMessage } from "./auto_scan.js";
 
