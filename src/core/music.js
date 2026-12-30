@@ -226,7 +226,7 @@ async function sendArchiveAudio(env, chatId, track) {
   form.set("audio", track.url);
   form.set("title", track.title);
   form.set("performer", track.performer);
-  form.set("caption", "🎵 " + track.title + "\nالفنان: " + track.performer + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
+  form.set("caption", "🎵 اسم الأغنية: " + track.title + "\n🎤 الفنان: " + track.performer + "\n© جميع الحقوق محفوظة لأصحابها.");
   form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
   const response = await fetchBounded("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form }, 15000);
   const result = await response.json().catch(() => null);
