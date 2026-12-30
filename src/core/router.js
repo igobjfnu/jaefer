@@ -39,6 +39,7 @@ async function showPage(env,chatId,messageId,key){
 export async function routeUpdate(update,env){
  const callback=update.callback_query;
  if(callback?.id){
+  if(String(callback.data||"").startsWith("mod:")){await handleModerationCallback(callback,env);return;}
   const chatId=callback.message?.chat?.id, messageId=callback.message?.message_id;
   await answerCallback(env,callback.id);
   if(!chatId)return;
