@@ -16,6 +16,10 @@ const AUDIO_EXTENSIONS = new Set([
   "wma", "aiff", "aif", "alac", "amr", "3gp", "mka", "webm"
 ]);
 
+async function fetchBounded(url, options = {}, timeoutMs = 7000) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+}
+
 function clean(value, max = 180) {
   return String(value || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -98,7 +102,7 @@ async function archiveSearch(query, exact) {
     page: "1",
     output: "json"
   });
-  const response = await fetch("https://archive.org/advancedsearch.php?" + params, {
+  const response = await fetchBounded("https://archive.org/advancedsearch.php?" + params, {
     headers: { accept: "application/json" }
   });
   if (!response.ok) throw new Error("audio_search_unavailable");
@@ -115,7 +119,7 @@ async function searchYouTubeTitles(query, apiKey) {
     q: query,
     key: apiKey
   });
-  const response = await fetch("https://www.googleapis.com/youtube/v3/search?" + params, {
+  const response = await fetchBounded("https://www.googleapis.com/youtube/v3/search?" + params, {
     headers: { accept: "application/json" }
   });
   if (!response.ok) {
@@ -135,45 +139,53 @@ async function searchYouTubeTitles(query, apiKey) {
 async function findLicensedAudio(query) {
   const docs = [...await archiveSearch(query, true), ...await archiveSearch(query, false)];
   const seen = new Set();
-  for (const doc of docs) {
+  const candidates = docs.filter(doc => {
     const identifier = clean(doc.identifier, 120);
-    if (!identifier || seen.has(identifier)) continue;
+    if (!identifier || seen.has(identifier)) return false;
     seen.add(identifier);
-    const metaResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(identifier));
-    if (!metaResponse.ok) continue;
-    const meta = await metaResponse.json();
-    const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
-    if (!LICENSES.has(license)) continue;
-    const files = Array.isArray(meta?.files) ? meta.files : [];
-    // Telegram sendAudio reliably accepts MP3/M4A. Prefer MP3, then M4A;
-    // reject archive derivatives and oversized files.
-    const candidates = files.filter(item => {
-      const name = String(item.name || "").toLowerCase();
-      const format = String(item.format || "").toLowerCase();
-      const ext = name.split(".").pop();
-      return ["mp3", "m4a"].includes(ext) &&
-        (format.includes("mp3") || format.includes("mpeg4") || ext === "m4a") &&
-        !name.includes("__") &&
-        Number(item.size || 0) > 0 &&
-        Number(item.size || 0) <= 48 * 1024 * 1024;
-    }).sort((a, b) => {
-      const ae = String(a.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
-      const be = String(b.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
-      return ae - be;
-    });
-    const file = candidates[0];
-    if (!file) continue;
-    return {
-      url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
-        String(file.name).split("/").map(encodeURIComponent).join("/"),
-      title: clean(meta?.metadata?.title || doc.title || query),
-      performer: clean(meta?.metadata?.creator || doc.creator || "مصدر صوتي"),
-      license
-    };
-  }
-  return null;
-}
+    return true;
+  }).slice(0, 12);
 
+  const checked = await Promise.all(candidates.map(async doc => {
+    const identifier = clean(doc.identifier, 120);
+    try {
+      const metaResponse = await fetchBounded(
+        "https://archive.org/metadata/" + encodeURIComponent(identifier), {}, 6000
+      );
+      if (!metaResponse.ok) return null;
+      const meta = await metaResponse.json();
+      const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
+      if (!LICENSES.has(license)) return null;
+      const files = Array.isArray(meta?.files) ? meta.files : [];
+      const file = files.filter(item => {
+        const name = String(item.name || "").toLowerCase();
+        const format = String(item.format || "").toLowerCase();
+        const ext = name.split(".").pop();
+        return ["mp3", "m4a"].includes(ext) &&
+          (format.includes("mp3") || format.includes("mpeg4") || ext === "m4a") &&
+          !name.includes("__") &&
+          Number(item.size || 0) > 0 &&
+          Number(item.size || 0) <= 48 * 1024 * 1024;
+      }).sort((a, b) => {
+        const ae = String(a.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
+        const be = String(b.name || "").toLowerCase().endsWith(".mp3") ? 0 : 1;
+        return ae - be;
+      })[0];
+      if (!file) return null;
+      return {
+        url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
+          String(file.name).split("/").map(encodeURIComponent).join("/"),
+        title: clean(meta?.metadata?.title || doc.title || query),
+        performer: clean(meta?.metadata?.creator || doc.creator || "مصدر صوتي"),
+        license
+      };
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "archive_metadata_check_failed", reason: error?.name || "unknown" }));
+      return null;
+    }
+  }));
+  return checked.find(Boolean) || null;
+}
 async function findSavedAudio(env, query) {
   const key = normalize(query);
   if (!key) return null;
@@ -211,7 +223,7 @@ async function sendArchiveAudio(env, chatId, track) {
   form.set("performer", track.performer);
   form.set("caption", "🎵 " + track.title + "\nالفنان: " + track.performer + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
   form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
-  const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form });
+  const response = await fetchBounded("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form }, 15000);
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.ok) throw new Error("telegram_send_audio_failed");
   return result.result;
@@ -223,11 +235,15 @@ export async function handleMusicCommand(message, env) {
   const chatId = message.chat.id;
   await sendMessage(env, chatId, "🔎 دا أبحث بالإنترنت عن الملف الصوتي: " + query);
   try {
-    // Search external sources first. The local library is intentionally not used
-    // for name-based requests because the user wants fresh internet discovery.
-    // YouTube API is used for title discovery only; it does not download audio.
-    const youtubeTitles = await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
+    // Prefer audio already uploaded by the user, then search licensed public archives.
+    const saved = await findSavedAudio(env, query);
+    if (saved) {
+      await sendSavedAudio(env, chatId, saved);
+      return true;
+    }
+    // YouTube is metadata-only; it is never used to download audio.
     let track = await findLicensedAudio(query);
+    const youtubeTitles = track ? [] : await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
     if (!track) {
       for (const candidate of youtubeTitles) {
         track = await findLicensedAudio(candidate.title);
