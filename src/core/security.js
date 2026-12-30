@@ -232,7 +232,7 @@ export async function handleArabicModerationCommand(message, env) {
     await sendMessage(env, chat.id, "حدد العضو بالرد على رسالته أو اكتب @username. لازم يكون جعيفر شايف العضو سابقاً حتى يتعرف على اليوزر.");
     return true;
   }
-  const problem = await validateTarget(env, chat.id, message.from.id, target);
+  const problem = cancelAction === "unban" ? null : await validateTarget(env, chat.id, message.from.id, target);
   if (problem) {
     await sendMessage(env, chat.id, "⚠️ " + problem);
     return true;
