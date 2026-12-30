@@ -13,8 +13,40 @@ function clean(value, max=180) {
 }
 
 function commandQuery(text) {
-  const match = String(text || "").trim().match(/^(?:يوت|شغل|برو|سمعني)\s+(.+)$/iu);
-  return match ? clean(match[1], 120) : null;
+  const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
+  return match ? clean(match[1], 180) : null;
+}
+
+async function searchYouTube(query, apiKey) {
+  if (!apiKey) return [];
+  const url = new URL("https://www.googleapis.com/youtube/v3/search");
+  url.search = new URLSearchParams({
+    part: "snippet",
+    type: "video",
+    maxResults: "3",
+    q: query,
+    regionCode: "IQ",
+    relevanceLanguage: "ar",
+    key: apiKey
+  }).toString();
+  const response = await fetch(url, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error("youtube_search_unavailable");
+  const data = await response.json();
+  return (data.items || []).map(item => ({
+    title: clean(item.snippet?.title, 160),
+    channel: clean(item.snippet?.channelTitle, 100),
+    id: clean(item.id?.videoId, 40)
+  })).filter(item => item.id);
+}
+
+async function sendYouTubeResults(env, chatId, query) {
+  const results = await searchYouTube(query, env.YOUTUBE_API_KEY);
+  if (!results.length) return false;
+  const lines = results.map((item, index) =>
+    `${index + 1}. ${item.title}\n🎤 ${item.channel}\nhttps://www.youtube.com/watch?v=${item.id}`
+  );
+  await sendMessage(env, chatId, "🎵 نتائج يوتيوب للبحث: " + query + "\n\n" + lines.join("\n\n"));
+  return true;
 }
 
 async function findLicensedAudio(query) {
@@ -72,16 +104,21 @@ export async function handleMusicCommand(message, env) {
   const chatId = message.chat.id;
   await sendMessage(env, chatId, "🔎 دا أبحث عن نسخة صوتية مرخّصة: " + query);
   try {
+    if (env.YOUTUBE_API_KEY) {
+      const found = await sendYouTubeResults(env, chatId, query);
+      if (found) return true;
+    }
     const track = await findLicensedAudio(query);
-    if (!track) {
-      await sendMessage(env, chatId,
-        "ما لكيت ملف MP3 مناسب بترخيص واضح لهالاسم. جرّب عنواناً آخر، أو ارفع ملفاً عندك حق باستخدامه.");
+    if (track) {
+      await sendAudioWithCover(env, chatId, track);
       return true;
     }
-    await sendAudioWithCover(env, chatId, track);
+    await sendMessage(env, chatId, env.YOUTUBE_API_KEY
+      ? "ما لكيت نتيجة مناسبة. جرّب كلمات أوضح من الأغنية."
+      : "البحث بيوتيوب يحتاج إضافة YOUTUBE_API_KEY إلى Secrets في Cloudflare. حالياً ما لكيت ملف صوتي مرخّص مطابق. ارفع ملفاً عندك حق باستخدامه حتى نضيفه للمكتبة.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
-    await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
+    await sendMessage(env, chatId, "تعذّر البحث أو جلب الملف الصوتي حالياً. جرّب بعدين.");
   }
   return true;
 }
