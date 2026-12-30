@@ -1,4 +1,4 @@
-import { sendMessage, telegramCall } from "./telegram.js";
+import { sendMessage, editMessage } from "./telegram.js";
 import { MUSIC_COVER_JPEG_BASE64 } from "./music_cover.js";
 
 const LICENSES = new Set([
@@ -136,8 +136,12 @@ async function searchYouTubeTitles(query, apiKey) {
     .slice(0, 5);
 }
 
-async function findLicensedAudio(query) {
-  const docs = [...await archiveSearch(query, true), ...await archiveSearch(query, false)];
+async function findLicensedAudio(query, onProgress = () => {}) {
+  const [exactDocs, broadDocs] = await Promise.all([
+    archiveSearch(query, true),
+    archiveSearch(query, false)
+  ]);
+  const docs = [...exactDocs, ...broadDocs];
   const seen = new Set();
   const candidates = docs.filter(doc => {
     const identifier = clean(doc.identifier, 120);
@@ -146,6 +150,7 @@ async function findLicensedAudio(query) {
     return true;
   }).slice(0, 12);
 
+  onProgress("📋 جاري التحقق من الملفات والتراخيص... 35%");
   const checked = await Promise.all(candidates.map(async doc => {
     const identifier = clean(doc.identifier, 120);
     try {
@@ -233,24 +238,44 @@ export async function handleMusicCommand(message, env) {
   const query = commandQuery(message.text || message.caption || "");
   if (!query) return false;
   const chatId = message.chat.id;
-  await sendMessage(env, chatId, "🔎 دا أبحث بالإنترنت عن الملف الصوتي: " + query);
+  let statusMessage;
+  const progress = async text => {
+    try {
+      if (statusMessage?.message_id) {
+        await editMessage(env, chatId, statusMessage.message_id, text);
+      } else {
+        statusMessage = await sendMessage(env, chatId, text);
+      }
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "music_progress_update_failed", reason: error?.message || "unknown" }));
+    }
+  };
+
   try {
-    // Prefer audio already uploaded by the user, then search licensed public archives.
+    await progress("🔎 جاري البحث... 10%\n🎵 " + query);
     const saved = await findSavedAudio(env, query);
     if (saved) {
+      await progress("📥 جاري تجهيز الملف المحفوظ... 65%");
+      await progress("📤 جاري إرسال الملف الصوتي... 85%");
       await sendSavedAudio(env, chatId, saved);
+      await progress("✅ اكتمل الإرسال 100%");
       return true;
     }
-    // YouTube is metadata-only; it is never used to download audio.
-    let track = await findLicensedAudio(query);
-    const youtubeTitles = track ? [] : await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
+
+    await progress("🔎 جاري البحث بالمصادر الصوتية... 20%");
+    let track = await findLicensedAudio(query, progress);
     if (!track) {
-      for (const candidate of youtubeTitles) {
-        track = await findLicensedAudio(candidate.title);
+      await progress("🔍 ما حصلت تطابق مباشر، أجرب عنواناً بديلاً... 45%");
+      const youtubeTitles = await searchYouTubeTitles(query, env.YOUTUBE_API_KEY);
+      for (const candidate of youtubeTitles.slice(0, 2)) {
+        track = await findLicensedAudio(candidate.title, progress);
         if (track) break;
       }
     }
+
     if (track) {
+      await progress("📥 تم العثور على ملف مرخّص. جاري تجهيز الصوت... 65%");
+      await progress("📤 جاري إرسال الملف الصوتي... 85%");
       const sent = await sendArchiveAudio(env, chatId, track);
       const audio = sent?.audio;
       if (audio?.file_id && audio?.file_unique_id) {
@@ -261,15 +286,14 @@ export async function handleMusicCommand(message, env) {
           audio.file_name || (track.title + ".audio"), track.title, normalize(track.title), "licensed_archive"
         ).run();
       }
+      await progress("✅ اكتمل الإرسال 100%");
       return true;
     }
-    // Never substitute a URL for the requested audio file.
-    // YouTube metadata may improve title discovery, but is not an audio source.
-    await sendMessage(env, chatId,
-      "🎵 ما حصلت حالياً ملفاً صوتياً مطابقاً ومتاحاً للتنزيل وإعادة الإرسال. ما راح أرسل رابط بدل الملف أو أغنية مختلفة.");
+
+    await progress("🎵 ما حصلت ملفاً صوتياً مطابقاً ومتاحاً لإعادة الإرسال.");
   } catch (error) {
     console.error(JSON.stringify({ event: "music_send_failed", reason: error?.message || "unknown" }));
-    await sendMessage(env, chatId, "تعذّر جلب الملف الصوتي حالياً. جرّب بعدين.");
+    await progress("⚠️ تعذّر إكمال البحث أو الإرسال. جرّب مرة ثانية بعد قليل.");
   }
   return true;
 }
