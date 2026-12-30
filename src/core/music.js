@@ -8,20 +8,20 @@ const LICENSES = new Set([
   "http://creativecommons.org/licenses/by/4.0/"
 ]);
 
-function clean(value, max=180) {
-  return String(value || "").replace(/[<>]/g, "").replace(/\\s+/g, " ").trim().slice(0,max);
+function clean(value, max = 180) {
+  return String(value || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 function commandQuery(text) {
-  const match = String(text || "").trim().match(/^\\/?(?:يوت|شغل|برو|سمعني)(?:@[A-Za-z0-9_]+)?\\s+(.+)$/iu);
+  const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
   return match ? clean(match[1], 180) : null;
 }
 
 async function findLicensedAudio(query) {
-  const q = `mediatype:audio AND (licenseurl:"https://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"http://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"https://creativecommons.org/licenses/by/4.0/" OR licenseurl:"http://creativecommons.org/licenses/by/4.0/") AND title:${JSON.stringify(query)}`;
+  const q = 'mediatype:audio AND (licenseurl:"https://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"http://creativecommons.org/publicdomain/zero/1.0/" OR licenseurl:"https://creativecommons.org/licenses/by/4.0/" OR licenseurl:"http://creativecommons.org/licenses/by/4.0/") AND title:' + JSON.stringify(query);
   const searchUrl = "https://archive.org/advancedsearch.php?q=" + encodeURIComponent(q) +
     "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&rows=8&page=1&output=json";
-  const response = await fetch(searchUrl, { headers: { "accept": "application/json" } });
+  const response = await fetch(searchUrl, { headers: { accept: "application/json" } });
   if (!response.ok) throw new Error("audio_search_unavailable");
   const data = await response.json();
   const docs = data?.response?.docs || [];
@@ -59,7 +59,7 @@ async function sendAudioWithCover(env, chatId, track) {
   form.set("audio", track.url);
   form.set("title", track.title);
   form.set("performer", track.performer);
-  form.set("caption", "🎵 " + track.title + "\\nالمصدر: Internet Archive\\nالترخيص: " + track.license);
+  form.set("caption", "🎵 " + track.title + "\nالمصدر: Internet Archive\nالترخيص: " + track.license);
   form.set("thumbnail", new Blob([bytes], { type: "image/jpeg" }), "jaefer-vinyl.jpg");
   const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendAudio", { method: "POST", body: form });
   const result = await response.json().catch(() => null);
