@@ -7,18 +7,18 @@ async function ensureGroup(env, chat) {
   await env.DB.prepare("INSERT INTO groups(chat_id,title) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,updated_at=datetime('now')")
     .bind(id, chat.title || chat.username || "Group").run();
   await env.DB.prepare("INSERT INTO group_settings(chat_id) VALUES(?) ON CONFLICT(chat_id) DO NOTHING").bind(id).run();
-  await env.DB.prepare("INSERT INTO module_settings(chat_id,module_key,enabled,settings_json) VALUES(?,'security',0,?) ON CONFLICT(chat_id,module_key) DO NOTHING")
+  await env.DB.prepare("INSERT INTO module_settings(chat_id,module,enabled,settings_json) VALUES(?,'security',0,?) ON CONFLICT(chat_id,module) DO NOTHING")
     .bind(id, JSON.stringify(DEFAULTS)).run();
 }
 
 async function settingsFor(env, chatId) {
-  const row = await env.DB.prepare("SELECT settings_json FROM module_settings WHERE chat_id=? AND module_key='security'").bind(String(chatId)).first();
+  const row = await env.DB.prepare("SELECT settings_json FROM module_settings WHERE chat_id=? AND module='security'").bind(String(chatId)).first();
   try { return { ...DEFAULTS, ...(row ? JSON.parse(row.settings_json) : {}) }; }
   catch { return { ...DEFAULTS }; }
 }
 
 async function saveSettings(env, chatId, settings) {
-  await env.DB.prepare("INSERT INTO module_settings(chat_id,module_key,enabled,settings_json) VALUES(?,'security',?,?) ON CONFLICT(chat_id,module_key) DO UPDATE SET enabled=excluded.enabled,settings_json=excluded.settings_json,updated_at=datetime('now')")
+  await env.DB.prepare("INSERT INTO module_settings(chat_id,module,enabled,settings_json) VALUES(?,'security',?,?) ON CONFLICT(chat_id,module) DO UPDATE SET enabled=excluded.enabled,settings_json=excluded.settings_json,updated_at=datetime('now')")
     .bind(String(chatId), settings.enabled ? 1 : 0, JSON.stringify(settings)).run();
 }
 
