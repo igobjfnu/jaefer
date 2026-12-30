@@ -52,7 +52,13 @@ const PAGES = {
  activity:{title:"📊 نظام التفاعل والنشاط",body:"محرك النقاط والمستويات والترحيب قيد التنفيذ."},
  games:{title:"🎮 نظام الألعاب",body:"الألعاب والتحديات قيد التنفيذ."},
  fun:{title:"🎯 نظام التسلية والمسابقات",body:"الألغاز والمسابقات قيد التنفيذ."},
- music:{title:"🎵 نظام الموسيقى",body:"تشغيل الصوت داخل المكالمات يحتاج محرك صوت مستقل. التكامل قيد التنفيذ."},
+ music:{title:"🎵 نظام الموسيقى",body:"أوامر البحث والتشغيل:
+يوت اسم الأغنية أو مقطع من كلماتها
+شغل اسم الأغنية
+برو اسم الأغنية
+سمعني اسم الأغنية
+
+يدعم البحث من الخاص والكروب. نتائج يوتيوب تظهر كرابط، والملفات الصوتية تُرسل فقط إذا كانت مرخّصة أو مرفوعة بحق استخدامها."},
  group:{title:"⚙️ أوامر الكروب",body:"أوامر إدارة الكروب قيد التنفيذ."},
  settings:{title:"🔧 إعدادات جعيفر",body:"إعدادات مستقلة لكل كروب. أوامر الإدارة للمشرفين فقط."},
  help:{title:"ℹ️ المساعدة",body:"/start أو /menu لفتح القائمة\n/security لعرض أوامر الحماية\n/protection on أو off\n/antilink on أو off\n/antispam on أو off\n/antirepeat on أو off\n/securitylog لآخر 10 إجراءات\n\nكتم / تقييد / طرد / حظر\nالغاء الكتم / الغاء التقييد / الغاء الحظر"}
@@ -86,6 +92,7 @@ export async function routeUpdate(update,env){
   return;
  }
  await rememberGroupMember(message,env);
+ if(typeof message.text==="string" && await handleMusicCommand(message,env)) return;
  if(typeof message.text==="string" && await handleArabicModerationCommand(message,env)) return;
  const raw=(message.text || message.caption || "").trim();
  const first=raw.split(/\s+/,1)[0];
