@@ -48,7 +48,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "JAEFER", status: "scaffold" });
+      return json({ ok: true, service: "JAEFER", status: "security-beta" });
     }
 
     if (request.method === "GET" && url.pathname === "/setup") {
