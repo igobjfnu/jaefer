@@ -41,8 +41,11 @@ async function sha256(value) {
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 
-function containsLink(text) {
-  return /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/)/i.test(text);
+function containsLink(message) {
+  const text = message.text || message.caption || "";
+  const entities = [...(message.entities || []), ...(message.caption_entities || [])];
+  return /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/)/i.test(text) ||
+    entities.some(entity => entity.type === "url" || entity.type === "text_link");
 }
 
 function mentionFlood(message) {
@@ -99,7 +102,7 @@ export async function moderateMessage(message, env) {
 
   const text = message.text || message.caption || "";
   let reason = null;
-  if (settings.anti_links && containsLink(text)) reason = "link";
+  if (settings.anti_links && containsLink(message)) reason = "link";
   if (!reason && settings.anti_spam && mentionFlood(message)) reason = "mention_flood";
 
   const now = Math.floor(Date.now() / 1000);
