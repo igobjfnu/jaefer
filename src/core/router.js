@@ -8,12 +8,12 @@ async function activateAddedGroup(update,env){
  await env.DB.prepare("INSERT INTO groups(chat_id,title) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,updated_at=datetime('now')").bind(id,chat.title||"كروب").run();
  await env.DB.prepare("INSERT INTO group_settings(chat_id,protection_enabled,welcome_enabled) VALUES(?,1,1) ON CONFLICT(chat_id) DO UPDATE SET protection_enabled=1,welcome_enabled=1,updated_at=datetime('now')").bind(id).run();
  const defaults={enabled:true,anti_links:true,anti_spam:true,anti_repeat:true,max_messages:6,window_seconds:8};
- const existing=await env.DB.prepare("SELECT settings_json FROM module_settings WHERE chat_id=? AND module_key='security'").bind(id).first();
+ const existing=await env.DB.prepare("SELECT settings_json FROM module_settings WHERE chat_id=? AND module='security'").bind(id).first();
  let settings=defaults;
  try{if(existing?.settings_json) settings={...defaults,...JSON.parse(existing.settings_json),enabled:true};}catch{}
  const auto={links:{label:"الروابط",enabled:true,limit:1,seconds:10,action:"warn",duration:0},text:{label:"تكرار النصوص",enabled:true,limit:3,seconds:10,action:"mute",duration:600},photos:{label:"تكرار الصور",enabled:true,limit:2,seconds:30,action:"warn",duration:0},videos:{label:"تكرار الفيديوهات",enabled:true,limit:2,seconds:30,action:"warn",duration:0},spam:{label:"سرعة الرسائل",enabled:true,limit:6,seconds:8,action:"mute",duration:600}};
  settings.auto_scan={...auto,...(settings.auto_scan||{})};
- await env.DB.prepare("INSERT INTO module_settings(chat_id,module_key,enabled,settings_json) VALUES(?,'security',1,?) ON CONFLICT(chat_id,module_key) DO UPDATE SET enabled=1,settings_json=excluded.settings_json,updated_at=datetime('now')").bind(id,JSON.stringify(settings)).run();
+ await env.DB.prepare("INSERT INTO module_settings(chat_id,module,enabled,settings_json) VALUES(?,'security',1,?) ON CONFLICT(chat_id,module) DO UPDATE SET enabled=1,settings_json=excluded.settings_json,updated_at=datetime('now')").bind(id,JSON.stringify(settings)).run();
  let info={...chat},invite=chat.invite_link||"",photo=chat.photo?.small_file_id||null;
  try{const full=await telegramCall(env,"getChat",{chat_id:chat.id});info={...info,...full};invite=full.invite_link||invite;photo=full.photo?.small_file_id||photo;}catch{}
  if(!invite){try{const created=await (await import("./telegram.js")).telegramCall(env,"createChatInviteLink",{chat_id:chat.id});invite=created?.invite_link||"";}catch{}}
