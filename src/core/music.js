@@ -24,6 +24,16 @@ function normalize(value) {
     .replace(/\s+/g, " ").trim();
 }
 
+function isRelevantTrack(query, title) {
+  const ignored = new Set(["ال", "ل", "في", "من", "على", "يا", "the", "a", "an", "and"]);
+  const wanted = normalize(query).split(" ").filter(token => token.length > 1 && !ignored.has(token));
+  const actual = new Set(normalize(title).split(" ").filter(Boolean));
+  if (!wanted.length || !actual.size) return false;
+  // Require every meaningful search term to appear in the track title.
+  // Never accept a result merely because one generic word matched.
+  return wanted.every(token => actual.has(token));
+}
+
 function commandQuery(text) {
   const match = String(text || "").trim().match(/^\/?(?:يوت|شغل|برو|سمعني|اغنيه|تشغيل)(?:@[A-Za-z0-9_]+)?\s+(.+)$/iu);
   return match ? clean(match[1], 180) : null;
@@ -150,6 +160,8 @@ async function findLicensedAudio(query, onProgress = () => {}) {
       const meta = await metaResponse.json();
       const license = String(meta?.metadata?.licenseurl || doc.licenseurl || "");
       const files = Array.isArray(meta?.files) ? meta.files : [];
+      const trackTitle = clean(meta?.metadata?.title || doc.title || "");
+      if (!isRelevantTrack(query, trackTitle)) return null;
       const file = files.filter(item => {
         const name = String(item.name || "").toLowerCase();
         const format = String(item.format || "").toLowerCase();
@@ -168,7 +180,7 @@ async function findLicensedAudio(query, onProgress = () => {}) {
       return {
         url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
           String(file.name).split("/").map(encodeURIComponent).join("/"),
-        title: clean(meta?.metadata?.title || doc.title || query),
+        title: trackTitle,
         performer: clean(meta?.metadata?.creator || doc.creator || "مصدر صوتي"),
         license
       };
