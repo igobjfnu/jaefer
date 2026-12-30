@@ -98,10 +98,14 @@ export default {
       return json({ ok: false, error: "invalid_update" }, 400);
     }
 
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO processed_updates(update_id) VALUES (?)")
+      .bind(update.update_id).run();
+    if (claim.meta?.changes === 0) return json({ ok: true, duplicate: true });
     try {
       await routeUpdate(update, env);
       return json({ ok: true });
     } catch (error) {
+      await env.DB.prepare("DELETE FROM processed_updates WHERE update_id=?").bind(update.update_id).run();
       console.error(JSON.stringify({
         event: "update_failed",
         update_id: update.update_id,
