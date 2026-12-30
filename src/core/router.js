@@ -28,7 +28,7 @@ async function activateAddedGroup(update,env){
 import { sendMessage, editMessage, answerCallback, telegramCall } from "./telegram.js";
 import { handleSecurityCommand, moderateMessage, showSecurityLog, rememberGroupMember, handleArabicModerationCommand, handleModerationCallback } from "./security.js";
 import { handleAutoScanCommand, autoScanMessage } from "./auto_scan.js";
-import { handleMusicCommand } from "./music.js";
+import { handleMusicCommand, handleMusicUpload } from "./music.js";
 
 const MAIN_TEXT = [
   "🛡️ جعيفر | JAEFER",
@@ -79,6 +79,7 @@ export async function routeUpdate(update,env){
  }
  const message=update.message || update.edited_message;
  if(!message?.chat?.id)return;
+ if(await handleMusicUpload(message,env)) return;
  if(typeof message.text!=="string" && typeof message.caption!=="string"){
   await rememberGroupMember(message,env);
   await autoScanMessage(message,env);
